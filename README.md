@@ -1,67 +1,98 @@
-# AML Detection Pipeline
+AML Detection Pipeline
 
-A modular, lightweight data pipeline designed for Anti-Money Laundering (AML) analysis and blockchain transaction monitoring. Built following modern architectural standards using Python, SQL, dbt, and DuckDB.
+A small analytics-engineering project for wallet-level AML (anti-money-laundering) screening on Ethereum transfer data. Raw transfers are pulled from the Alchemy API, modelled in dbt on top of DuckDB, scored with transparent rule-based heuristics, and explored in a Streamlit dashboard.
 
----
+The goal is not a black-box classifier: every flag can be traced back to a specific rule and the data that triggered it.
 
-## 🏗️ Architecture & Data Flow
+<!-- TODO: add a dashboard screenshot here, e.g. ![Dashboard](docs/dashboard.png) -->
+Architecture
+scripts/
+Alchemy API
+raw_data.duckdb
+stagingstg_transfers
+intermediateint_address_transfers_unstackedint_address_summary
+martsfct_transfersdim_addressesdim_addresses_enriched
+Streamlit dashboardapp.py
+Layer	Models	Purpose
+Staging	stg_transfers	Cleaning, casting, type safety
+Intermediate	int_address_transfers_unstacked, int_address_summary	Every transfer is split into symmetric IN / OUT rows (graph-friendly); per-address aggregates
+Marts	fct_transfers, dim_addresses, dim_addresses_enriched	Transfer facts, wallet profiles, and wallets enriched with AML flags and risk score
 
-The project implements a classic **Kimball dimensional modeling** approach split into three clean transformation layers:
+dim_addresses is a wallet profile table (volumes, unique counterparties, transaction frequency, net flow) rather than a classic Kimball dimension, since it holds behavioural aggregates.
 
-[Alchemy API (Raw Data)]
-│
-▼
-[Staging Layer (stg_)] --> Cleaning, casting, type safety
-│
-▼
-[Intermediate Layer (int_)] --> Unstacked graph transfers (IN/OUT), aggregations
-│
-▼
-[Marts Layer (fct_ / dim_)] --> Fact tables & Wallet Risk Profiles (dim_addresses)
+Risk scoring
 
----
+Each wallet gets an aml_risk_score and an aml_risk_level (High, Medium, Low, None) in dim_addresses_enriched. The score is a sum of weighted rule flags, so any result can be explained.
 
-## 🛠️ Tech Stack
+Rule	Column	What it detects	Threshold	Weight
+High velocity burst	is_high_velocity_burst	Many transfers in a short time window	TODO: window and count	TODO
+Potential structuring (smurfing)	is_potential_structuring	Many small transfers that look split to avoid attention	TODO: amount band and count	TODO
+High-frequency volume concentration	TODO: column name	TODO: description	TODO	TODO
 
-- **Ingestion:** Python (Alchemy SDK, custom extraction scripts)
-- **Transformation:** **dbt (Data Build Tool)** for modular SQL-based modeling
-- **Storage & Processing:** **DuckDB** (Blazing-fast analytical processing embedded locally)
-- **Version Control:** Git & GitHub
+Level mapping: TODO: score ranges for High / Medium / Low / None.
 
----
+These are heuristic signals, not a verdict on any wallet. A flag means "worth a closer look", not "illicit".
 
-## 📂 Project Structure
+Known limitations
+Mixed assets are summed without conversion. ETH and token amounts are aggregated in their native units and not converted to USD, so volume-based metrics and thresholds are approximate. Planned fix: join daily prices and normalise by token decimals, or aggregate per asset.
+Heuristic rules only; no labelled ground truth, so precision and recall are not measured.
+Ethereum only; TODO: state the exact address/time range of the loaded data.
+Local, single-user setup (embedded DuckDB, no orchestration).
+Quickstart
 
-```text
-aml_dbt/
-├── data/
-│   └── raw_data.duckdb             # Local embedded analytical database
-├── models/
-│   ├── staging/               # Cleaned raw data sources
-│   │   ├── stg_transfers.sql
-│   │   └── schema.yml
-│   ├── intermediate/          # Business logic & graph preparation
-│   │   ├── int_address_transfers_unstacked.sql
-│   │   ├── int_address_summary.sql
-│   │   └── schema.yml
-│   └── marts/                 # Analytical facts & dimensions
-│       ├── fct_transfers.sql
-│       ├── dim_addresses.sql
-│       └── schema.yml
-├── profiles.yml               # dbt connection profiles for DuckDB
-└── dbt_project.yml            # dbt project configuration
+Requires Python 3.10+.
 
-Key Features & Highlights
-Graph-Ready Transformations: The intermediate layer features an unstacked transaction model (int_address_transfers_unstacked) that treats every transaction symmetrically (IN / OUT), enabling high-performance network and cluster analysis.
+bash
+git clone https://github.com/deniskirshenin/aml-detection-pipeline.git
+cd aml-detection-pipeline
 
-Wallet Profiling (dim_addresses): Aggregates volumes, unique counterparties, transaction frequencies, and net flows per address to build behavioural profiles.
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt  # TODO: add requirements.txt (streamlit, duckdb, pandas, dbt-core, dbt-duckdb, ...)
 
-Risk Heuristics: Automated rule engines embedded directly into the data models to flag high-risk anomalies (e.g., high-frequency volume concentrations).
+1. Configure (only needed for ingestion):
 
-Roadmap / Next Steps
-[ ] Advanced Features: Implement velocity checks (time windows between txs) and smurfing pattern detection.
+bash
+cp .env.example .env             # TODO: add .env.example
+# set ALCHEMY_API_KEY=...        # TODO: confirm the variable name used in scripts/
 
-[ ] Risk Scoring Model: Composite risk score assignment for dim_addresses.
+2. Load raw data:
 
-[ ] Orchestration: Wrap ingestion and dbt run into a unified DAG using Makefile / Prefect.
-```
+bash
+python scripts/<ingestion_script>.py   # TODO: script name and arguments
+
+3. Build the models and run tests:
+
+bash
+cd aml_dbt
+dbt build --profiles-dir .
+
+4. Launch the dashboard (run from aml_dbt/, because the database path is relative):
+
+bash
+streamlit run ../app.py
+
+The database location can be overridden with the DUCKDB_DATABASE environment variable.
+
+Tech stack
+
+Python, SQL, dbt (dbt-duckdb), DuckDB, Streamlit, Alchemy API.
+
+Roadmap
+[ ] Normalise amounts to USD (price seed/source + token decimals)
+[ ] Additional dbt tests (address format, non-negative amounts, duplicate transfers, source freshness)
+[ ] Orchestration (Makefile, then scheduled runs)
+[ ] Watchlist and alerting service (e.g. Telegram bot) on top of the scoring models
+[ ] CI (dbt build on a small sample dataset)
+Project structure
+.
+├── app.py                 # Streamlit dashboard
+├── scripts/               # Data ingestion
+└── aml_dbt/
+    ├── data/              # Local DuckDB file (not committed)
+    ├── models/
+    │   ├── staging/
+    │   ├── intermediate/
+    │   └── marts/
+    ├── profiles.yml
+    └── dbt_project.yml

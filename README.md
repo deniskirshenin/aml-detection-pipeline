@@ -1,98 +1,226 @@
-AML Detection Pipeline
+# AML Detection Pipeline
 
-A small analytics-engineering project for wallet-level AML (anti-money-laundering) screening on Ethereum transfer data. Raw transfers are pulled from the Alchemy API, modelled in dbt on top of DuckDB, scored with transparent rule-based heuristics, and explored in a Streamlit dashboard.
+An analytical pipeline for exploring suspicious activity in Ethereum ERC-20 transfers, identifying potentially risky token contracts, and investigating patterns that may indicate crypto-related fraud.
 
-The goal is not a black-box classifier: every flag can be traced back to a specific rule and the data that triggered it.
+The project combines blockchain data ingestion, contract enrichment, SQL transformations, and analytical reporting to explore how transaction behavior and token identity can provide additional context for AML investigations.
 
-<!-- TODO: add a dashboard screenshot here, e.g. ![Dashboard](docs/dashboard.png) -->
-Architecture
-scripts/
-Alchemy API
-raw_data.duckdb
-stagingstg_transfers
-intermediateint_address_transfers_unstackedint_address_summary
-martsfct_transfersdim_addressesdim_addresses_enriched
-Streamlit dashboardapp.py
-Layer	Models	Purpose
-Staging	stg_transfers	Cleaning, casting, type safety
-Intermediate	int_address_transfers_unstacked, int_address_summary	Every transfer is split into symmetric IN / OUT rows (graph-friendly); per-address aggregates
-Marts	fct_transfers, dim_addresses, dim_addresses_enriched	Transfer facts, wallet profiles, and wallets enriched with AML flags and risk score
+## Project Overview
 
-dim_addresses is a wallet profile table (volumes, unique counterparties, transaction frequency, net flow) rather than a classic Kimball dimension, since it holds behavioural aggregates.
+Traditional transaction analysis focuses on **where funds move, how much is transferred, and which addresses are involved**.
 
-Risk scoring
+However, blockchain activity raises another important question:
 
-Each wallet gets an aml_risk_score and an aml_risk_level (High, Medium, Low, None) in dim_addresses_enriched. The score is a sum of weighted rule flags, so any result can be explained.
+**What asset is actually being transferred?**
 
-Rule	Column	What it detects	Threshold	Weight
-High velocity burst	is_high_velocity_burst	Many transfers in a short time window	TODO: window and count	TODO
-Potential structuring (smurfing)	is_potential_structuring	Many small transfers that look split to avoid attention	TODO: amount band and count	TODO
-High-frequency volume concentration	TODO: column name	TODO: description	TODO	TODO
+An ERC-20 token can use a familiar name or symbol, such as `USDT`, without being the official asset. This creates opportunities for token impersonation and other forms of crypto-related fraud.
 
-Level mapping: TODO: score ranges for High / Medium / Low / None.
+This project explores two complementary analytical dimensions:
 
-These are heuristic signals, not a verdict on any wallet. A flag means "worth a closer look", not "illicit".
+- **Transaction analysis** — investigating transfer activity, address relationships, and transaction patterns.
+- **Token and contract analysis** — examining contract identity, metadata, source-code verification, and deployment information.
 
-Known limitations
-Mixed assets are summed without conversion. ETH and token amounts are aggregated in their native units and not converted to USD, so volume-based metrics and thresholds are approximate. Planned fix: join daily prices and normalise by token decimals, or aggregate per asset.
-Heuristic rules only; no labelled ground truth, so precision and recall are not measured.
-Ethereum only; TODO: state the exact address/time range of the loaded data.
-Local, single-user setup (embedded DuckDB, no orchestration).
-Quickstart
+The goal is to build a data pipeline that helps surface potentially suspicious activity and provides context for further investigation.
 
-Requires Python 3.10+.
+## Architecture
 
-bash
-git clone https://github.com/deniskirshenin/aml-detection-pipeline.git
+The pipeline follows a layered data architecture:
+
+```text
+                Alchemy API
+                     |
+                     v
+             Raw ERC-20 Transfers
+                     |
+                     v
+               DuckDB Storage
+                     |
+          +----------+----------+
+          |          |          |
+          v          v          v
+      Contract    Contract    Token
+       Source      Creator   Metadata
+          |          |          |
+          +----------+----------+
+                     |
+                     v
+                  RAW
+                     |
+                     v
+                 STAGING
+                     |
+                     v
+               INTERMEDIATE
+                     |
+                     v
+                  MARTS
+                     |
+             +-------+-------+
+             |               |
+             v               v
+          FastAPI         Streamlit
+```
+
+### Data Layers
+
+| Layer | Purpose |
+|---|---|
+| Raw | Store data retrieved from external APIs in its original structure |
+| Staging | Clean, standardize, and validate source data |
+| Intermediate | Combine datasets and derive analytical features |
+| Marts | Prepare analytical datasets for reporting and investigation |
+
+The analytical data model will be developed in dbt, with DuckDB serving as the local analytical database.
+
+## Data Sources
+
+### Alchemy — Ethereum API
+
+Used to retrieve ERC-20 transfer data and token metadata.
+
+Current ingestion scope:
+- Ethereum Mainnet
+- ERC-20 transfers
+- Up to approximately 1 million transfer records
+- Unique token contract addresses for enrichment
+
+Data fields include:
+- Transaction hash
+- Block number and timestamp
+- Sender and recipient addresses
+- Token contract address
+- Token symbol and value
+- Raw token value
+- Token decimals
+
+### Etherscan API
+
+Used to enrich token contracts with additional information.
+
+Planned and implemented enrichment endpoints include:
+
+| Endpoint | Information |
+|---|---|
+| `getsourcecode` | Contract source code, ABI, compiler information, proxy details, verification status |
+| `getcontractcreation` | Contract creator and creation transaction hash |
+
+### Additional Contract Metadata
+
+Alchemy's `alchemy_getTokenMetadata` endpoint provides:
+- Token name
+- Token symbol
+- Decimals
+- Logo URL
+
+External risk labels may also be incorporated to compare the project's analytical findings against known flagged addresses.
+
+## Analytical Scope
+
+The project explores several potential risk indicators.
+
+### 1. Token Authenticity
+
+- Compare token contract addresses against official token contracts.
+- Identify tokens using names or symbols associated with well-known assets.
+- Examine metadata inconsistencies and suspicious naming patterns.
+- Distinguish official tokens from unrelated contracts using similar names.
+
+### 2. Smart Contract Analysis
+
+- Check whether contract source code is verified.
+- Identify proxy contracts and implementation addresses.
+- Examine contract creators and deployment patterns.
+- Explore relationships between contracts deployed by the same address.
+
+### 3. Transaction Analysis
+
+- Investigate transfer frequency and volume.
+- Analyze relationships between sender and recipient addresses.
+- Identify unusual transfer patterns.
+- Explore activity across different token contracts.
+
+These indicators are intended to support further investigation, not to automatically classify an address or contract as malicious.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | API ingestion and data processing |
+| SQL | Data transformations and analytical queries |
+| DuckDB | Local analytical database |
+| dbt | Data modeling, testing, and documentation |
+| Alchemy API | Ethereum blockchain data |
+| Etherscan API | Smart contract information |
+| FastAPI | Analytical API (planned) |
+| Streamlit | Interactive dashboard (planned) |
+| Git | Version control |
+
+## Project Status
+
+The project is being developed incrementally.
+
+- [x] Ethereum ERC-20 transfer ingestion
+- [x] Raw transfer storage in DuckDB
+- [x] Contract source-code enrichment
+- [x] Contract creator enrichment
+- [x] Token metadata enrichment
+- [ ] Staging models and data quality tests
+- [ ] Intermediate analytical models
+- [ ] Analytical marts
+- [ ] External risk-label integration
+- [ ] FastAPI endpoints
+- [ ] Streamlit dashboard
+
+## Limitations
+
+This is an experimental portfolio project, not a production AML compliance system.
+
+- An unverified smart contract is not necessarily malicious.
+- A matching token name or symbol does not establish token authenticity.
+- A contract creator deploying multiple contracts is not automatically suspicious.
+- External risk labels may be incomplete, outdated, or based on different classification criteria.
+- Heuristic indicators require additional context and should not be treated as definitive evidence of fraud or money laundering.
+
+## Running Locally
+
+### Requirements
+
+- Python 3.10+
+- An Alchemy API key
+- An Etherscan API key
+
+### Setup
+
+Clone the repository:
+
+```bash
+git clone https://github.com/YOUR_USERNAME/aml-detection-pipeline.git
 cd aml-detection-pipeline
+```
 
+Create and activate a virtual environment:
+
+```bash
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt  # TODO: add requirements.txt (streamlit, duckdb, pandas, dbt-core, dbt-duckdb, ...)
+source .venv/bin/activate
+```
 
-1. Configure (only needed for ingestion):
+Install dependencies:
 
-bash
-cp .env.example .env             # TODO: add .env.example
-# set ALCHEMY_API_KEY=...        # TODO: confirm the variable name used in scripts/
+```bash
+pip install -r requirements.txt
+```
 
-2. Load raw data:
+Create a `.env` file in the project root:
 
-bash
-python scripts/<ingestion_script>.py   # TODO: script name and arguments
+```env
+ALCHEMY_API_KEY=your_alchemy_api_key
+ETHERSCAN_API_KEY=your_etherscan_api_key
+```
 
-3. Build the models and run tests:
+Run the ingestion scripts from the project root.
 
-bash
-cd aml_dbt
-dbt build --profiles-dir .
+**Important:** Never commit API keys, `.env` files, or local database files containing collected data.
 
-4. Launch the dashboard (run from aml_dbt/, because the database path is relative):
+## Disclaimer
 
-bash
-streamlit run ../app.py
-
-The database location can be overridden with the DUCKDB_DATABASE environment variable.
-
-Tech stack
-
-Python, SQL, dbt (dbt-duckdb), DuckDB, Streamlit, Alchemy API.
-
-Roadmap
-[ ] Normalise amounts to USD (price seed/source + token decimals)
-[ ] Additional dbt tests (address format, non-negative amounts, duplicate transfers, source freshness)
-[ ] Orchestration (Makefile, then scheduled runs)
-[ ] Watchlist and alerting service (e.g. Telegram bot) on top of the scoring models
-[ ] CI (dbt build on a small sample dataset)
-Project structure
-.
-├── app.py                 # Streamlit dashboard
-├── scripts/               # Data ingestion
-└── aml_dbt/
-    ├── data/              # Local DuckDB file (not committed)
-    ├── models/
-    │   ├── staging/
-    │   ├── intermediate/
-    │   └── marts/
-    ├── profiles.yml
-    └── dbt_project.yml
+This project is developed for educational, analytical, and portfolio purposes. It does not provide financial, investment, or compliance advice and does not make definitive determinations of criminal activity.

@@ -20,8 +20,8 @@ union all
 
 select block_num,
        hash,
-       from_address as address,
-       to_address as counterparty_address,
+       to_address as address,
+       from_address as counterparty_address,
        value,
        asset,
        category,

@@ -14,12 +14,15 @@ def home():
 def get_wallet_risk(address: str):
     conn = get_db()
     # Ищем адрес в нашей витрине dim_addresses_enriched
-    query = f"SELECT * FROM main.dim_addresses_enriched WHERE address = '{address}'"
-    df = conn.execute(query).fetchdf()
+    query = """ 
+        SELECT *
+        FROM main.dim_addresses_enriched
+        WHERE address = ?"""
+    df = conn.execute(query, [address]).fetchdf()
     conn.close()
     
     if df.empty:
-        raise HTTPException(status_code=404, dtype="string", detail="Wallet not found in AML database")
+        raise HTTPException(status_code=404, detail="Wallet not found in AML database")
     
     # Возвращаем данные в виде JSON
     return df.to_dict(orient="records")[0]

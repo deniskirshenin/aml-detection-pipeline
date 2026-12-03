@@ -1,41 +1,29 @@
-{{ config(materialized='table') }}
+{{ config(materialized='view') }}
 
-with unstacked as (
-    select * from {{ ref('int_address_transfers_unstacked') }}
+with address_summary as (
+    select * from {{ ref('int_address_summary') }}
 ),
 
-address_stats as (
+address_features as (
     select
         address,
-        count(distinct hash) as num_transfers,
-        count(distinct counterparty_address) as num_counterparties,
-        avg(value) as avg_transfer_value,
-        max(value) as max_transfer_value,
-        sum(value) as total_transfer_value,
-        min(block_num) as first_transfer_block,
-        max(block_num) as last_transfer_block,
-        (max(block_num) - min(block_num)) as transfer_block_span
-    from unstacked
-    group by 1
+        contract_address,
+        asset,
+
+        num_transfers,
+        outgoing_transfers,
+        incoming_transfers,
+        unique_counterparties,
+
+        total_outgoing_value,
+        total_incoming_value,
+
+        case when num_transfers > 0 then (incoming_transfers * 1.0) / num_transfers else 0 end as incoming_ratio,
+        case when num_transfers > 0 then (outgoing_transfers * 1.0) / num_transfers else 0 end as outgoing_ratio, 
+
+        case when num_transfers >= 100 then true else false end as is_high_activity,
+        case when num_transfers >= 20 and unique_counterparties <= 3 then true else false end as is_concentrated_activity
+    from address_summary
 )
 
-select 
-    address,
-    num_transfers,
-    num_counterparties,
-    avg_transfer_value,
-    max_transfer_value,
-    total_transfer_value,
-    transfer_block_span,
-    first_transfer_block,
-    last_transfer_block,
-    case
-        when transfer_block_span < 20 and num_transfers > 10 then true
-        else false
-    end as is_high_velocity_burst,
-
-    case
-        when max_transfer_value > (avg_transfer_value * 15) and num_transfers > 5 then true
-        else false
-    end as is_potential_structuring
-from address_stats
+select * from address_features

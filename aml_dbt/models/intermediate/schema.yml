@@ -4,7 +4,7 @@ models:
   - name: int_address_transfers_unstacked
     description: "Развернутый поток транзакций: каждая транзакция представлена в виде двух строк (IN и OUT) для каждого вовлеченного адреса."
     columns:
-      - name: hash
+      - name: tx_hash
         description: "Хеш транзакции в блокчейне."
         tests:
           - not_null

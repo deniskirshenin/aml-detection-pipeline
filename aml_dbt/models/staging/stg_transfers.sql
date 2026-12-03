@@ -6,13 +6,19 @@ with source as (
 
 cleaned as (
     select
-        blockNum::int as block_num,
-        hash,
-        fromAddress as from_address,
-        toAddress as to_address,
-        try_cast(value as double) as value,
+        unique_id,
+        block_num,
+        block_timestamp,
+        tx_hash,
+        from_address,
+        to_address,
+        try_cast(value as decimal(38, 18)) as value,
         asset,
-        category
+        category,
+        contract_address,
+        token_decimals,
+        raw_value,
+        loaded_at
     from source
 )
 

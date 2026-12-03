@@ -7,3 +7,9 @@ sources:
     tables:
       - name: raw_alchemy_transfers
         description: "Raw data from Alchemy API"
+      - name: raw_contracts_source_code
+        description: "Raw data for contracts source code from Etherscan API"
+      - name: raw_contracts_creator
+        description: "Raw data for contracts creator from Etherscan API"
+      - name: raw_contracts_metadata
+        description: "Raw data for contracts metadata from Alchemy API"

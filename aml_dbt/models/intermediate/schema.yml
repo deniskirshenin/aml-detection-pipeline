@@ -1,37 +1,55 @@
+
 version: 2
 
 models:
   - name: int_address_transfers_unstacked
-    description: "Развернутый поток транзакций: каждая транзакция представлена в виде двух строк (IN и OUT) для каждого вовлеченного адреса."
+    description: "Каждое событие перевода представлено двумя строками: OUTGOING и INCOMING для участвующих адресов."
     columns:
+      - name: unique_id
+        description: "Идентификатор исходного события перевода."
+        tests:
+          - not_null
+
       - name: tx_hash
         description: "Хеш транзакции в блокчейне."
         tests:
           - not_null
+
       - name: address
-        description: "Адрес кошелька, для которого рассматривается транзакция."
+        description: "Адрес кошелька, для которого рассматривается перевод."
         tests:
           - not_null
+
       - name: direction
-        description: "Направление движения средств относительно кошелька (INCOMING или OUTGOING)."
+        description: "Направление перевода относительно адреса."
         tests:
           - not_null
           - accepted_values:
-              values: ['INCOMING', 'OUTGOING']
+              arguments:
+                values: ['INCOMING', 'OUTGOING']
 
   - name: int_address_summary
-    description: "Агрегированный профиль активности каждого адреса: общие объемы, количество транзакций и уникальные связи."
+    description: "Агрегированная активность адресов по каждому токену."
     columns:
       - name: address
-        description: "Ethereum адрес кошелька."
+        description: "Адрес кошелька."
         tests:
-          - unique
           - not_null
+
+      - name: contract_address
+        description: "Адрес контракта токена."
+        tests:
+          - not_null
+
+      - name: asset
+        description: "Символ актива."
+      
       - name: num_transfers
-        description: "Общее количество транзакций, в которых участвовал адрес."
+        description: "Количество событий перевода."
         tests:
           - not_null
-      - name: num_counterparties
-        description: "Количество уникальных контрагентов (для поиска кластеров и миксеров)."
+
+      - name: unique_counterparties
+        description: "Количество уникальных контрагентов."
         tests:
           - not_null

@@ -1,19 +1,83 @@
+
 version: 2
 
 models:
+
   - name: fct_transfers
-    description: "Факты блокчейн-транзакций с флагами AML-рисков."
+    description: "Факты ERC-20 переводов. Одна строка соответствует одному событию Transfer."
     columns:
-      - name: hash
-        description: "Хеш транзакции."
+      - name: unique_id
+        tests:
+          - unique
+          - not_null
+
+      - name: tx_hash
         tests:
           - not_null
 
+      - name: contract_address
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_tokens')
+                field: contract_address
+
+      - name: from_address
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_addresses')
+                field: address
+
+      - name: to_address
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_addresses')
+                field: address
+
+
   - name: dim_addresses
-    description: "Измерения (профили) адресов кошельков с агрегированными объемами и метриками."
+    description: "Справочник Ethereum-адресов с агрегированными характеристиками активности."
     columns:
       - name: address
-        description: "Ethereum адрес."
+        description: "Уникальный Ethereum-адрес."
         tests:
           - unique
+          - not_null
+
+  - name: dim_tokens
+    description: "Справочник токенов с метаданными контрактов и статусом подлинности."
+    columns:
+      - name: contract_address
+        tests:
+          - not_null
+
+      - name: chain_id
+        tests:
+          - not_null
+
+      - name: authenticity_status
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['OFFICIAL', 'IMPERSONATION_CANDIDATE', 'UNMATCHED']
+
+  - name: mart_address_risk
+    description: "Аналитическая витрина активности и временных характеристик Ethereum-адресов."
+    columns:
+      - name: address
+        tests:
+          - unique
+          - not_null
+
+  - name: mart_token_risk
+    description: "Аналитическая витрина активности токенов и признаков потенциальной имитации официальных контрактов."
+    columns:
+      - name: contract_address
+        tests:
           - not_null

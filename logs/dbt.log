@@ -270,3 +270,19 @@ Runtime Error
 [0m16:25:08.263440 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'end', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x113c67ce0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x113e42450>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x113f01040>]}
 [0m16:25:08.265016 [debug] [MainThread]: Flushing usage events
 [0m16:25:09.046646 [debug] [MainThread]: An error was encountered while trying to flush usage events
+[0m19:04:05.156579 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'start', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x11356dbe0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x114d46ad0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x114d46990>]}
+
+
+============================== 19:04:05.165612 | 5576253f-f63b-49bc-a1ed-cb2909aaabde ==============================
+[0m19:04:05.165612 [info ] [MainThread]: Running with dbt=1.12.5
+[0m19:04:05.186615 [debug] [MainThread]: running dbt with arguments {'use_colors': 'True', 'introspect': 'True', 'static_parser': 'True', 'maximum_seed_size_mib': '1', 'cache_selected_only': 'False', 'target_path': 'None', 'no_print': 'None', 'hints_enabled': 'True', 'indirect_selection': 'eager', 'empty': 'False', 'partial_parse': 'True', 'warn_error_options': 'WarnErrorOptionsV2(error=[], warn=[], silence=[])', 'version_check': 'True', 'log_format': 'default', 'log_path': 'logs', 'printer_width': '80', 'use_experimental_parser': 'False', 'invocation_command': 'dbt run --select int_address_temporal_features', 'debug': 'False', 'quiet': 'False', 'warn_error': 'None', 'write_json': 'True', 'fail_fast': 'False', 'log_cache_events': 'False', 'profiles_dir': '/Users/fish/.dbt', 'send_anonymous_usage_stats': 'True'}
+[0m19:04:05.188471 [error] [MainThread]: [[31mERROR[0m]: Encountered an error:
+Runtime Error
+  No dbt_project.yml found at expected path /Users/fish/aml-detection-pipeline/dbt_project.yml
+  Verify that each entry within packages.yml (and their transitive dependencies) contains a file named dbt_project.yml
+  
+[0m19:04:05.220169 [debug] [MainThread]: Resource report: {"command_name": "run", "command_success": false, "command_wall_clock_time": 0.21141514, "process_in_blocks": "0", "process_kernel_time": 0.608344, "process_mem_max_rss": "119029760", "process_out_blocks": "0", "process_user_time": 2.386059}
+[0m19:04:05.221096 [debug] [MainThread]: Command `dbt run` failed at 19:04:05.220944 after 0.21 seconds
+[0m19:04:05.221585 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'end', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x114b13ce0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x114ce6450>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x114da1040>]}
+[0m19:04:05.222061 [debug] [MainThread]: Flushing usage events
+[0m19:04:06.008357 [debug] [MainThread]: An error was encountered while trying to flush usage events

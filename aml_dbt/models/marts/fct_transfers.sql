@@ -1,16 +1,18 @@
-{{ config (materialized='table') }}
 
-with staging as (
-    select * from {{ ref('stg_transfers') }}
-)
+{{ config(materialized='table') }}
 
-select 
+select
+    unique_id,
     block_num,
-    hash,
+    block_timestamp,
+    tx_hash,
     from_address,
     to_address,
+    contract_address,
     value,
     asset,
+    token_decimals,
     category,
-    case when value >= 100 then true else false end as is_large_transfer 
-from staging
+    raw_value,
+    loaded_at
+from {{ ref('stg_transfers') }}

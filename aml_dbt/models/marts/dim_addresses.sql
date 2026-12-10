@@ -1,19 +1,16 @@
+
 {{ config(materialized='table') }}
 
 with address_summary as (
-    select * from {{ ref('int_address_summary') }}
+    select
+        address,
+        count(distinct unique_id) as total_transfers,
+        count(distinct counterparty_address) as unique_counterparties,
+        min(block_timestamp) as first_seen_at,
+        max(block_timestamp) as last_seen_at
+    from {{ ref('int_address_transfers_unstacked') }}
+    group by address
 )
 
-select
-    address,
-    num_transfers,
-    num_incoming_transfers,
-    total_incoming_value,
-    num_outgoing_transfers,
-    total_outgoing_value,
-    num_counterparties,
-    first_transfer_block,
-    last_transfer_block,
-    total_incoming_value - total_outgoing_value as net_flow,
-    case when num_transfers > 50 and num_counterparties <= 2 then true else false end as is_suspicious_volume_concentration
+select *
 from address_summary

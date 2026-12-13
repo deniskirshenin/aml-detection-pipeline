@@ -3,25 +3,59 @@ version: 2
 
 models:
   - name: int_address_transfers_unstacked
-    description: "Каждое событие перевода представлено двумя строками: OUTGOING и INCOMING для участвующих адресов."
+    description: >
+      Преобразование событий ERC-20 переводов в представление активности
+      отдельных адресов. Каждое исходное событие представлено двумя строками:
+      OUTGOING для отправителя и INCOMING для получателя.
+      Гранулярность: один адрес на одно событие перевода.
     columns:
       - name: unique_id
-        description: "Идентификатор исходного события перевода."
+        description: "Идентификатор исходного события перевода. Повторяется для отправителя и получателя."
         tests:
           - not_null
 
+      - name: block_num
+        description: "Номер блока Ethereum, содержащего событие."
+
+      - name: block_timestamp
+        description: "Время блока, в котором произошло событие."
+
       - name: tx_hash
-        description: "Хеш транзакции в блокчейне."
+        description: "Хеш транзакции, содержащей событие Transfer."
         tests:
           - not_null
 
       - name: address
-        description: "Адрес кошелька, для которого рассматривается перевод."
+        description: "Адрес кошелька, относительно которого рассматривается направление перевода."
         tests:
           - not_null
 
+      - name: counterparty_address
+        description: "Адрес второй стороны перевода."
+
+      - name: value
+        description: "Количество переведённых токенов в нормализованных единицах."
+
+      - name: asset
+        description: "Символ токена."
+
+      - name: category
+        description: "Категория события, полученная от Alchemy."
+
+      - name: contract_address
+        description: "Адрес смарт-контракта токена."
+
+      - name: token_decimals
+        description: "Количество десятичных знаков токена."
+
+      - name: raw_value
+        description: "Исходное значение перевода в формате raw."
+
+      - name: loaded_at
+        description: "Время загрузки исходной записи."
+
       - name: direction
-        description: "Направление перевода относительно адреса."
+        description: "Направление перевода относительно рассматриваемого адреса."
         tests:
           - not_null
           - accepted_values:
@@ -29,27 +63,251 @@ models:
                 values: ['INCOMING', 'OUTGOING']
 
   - name: int_address_summary
-    description: "Агрегированная активность адресов по каждому токену."
+    description: >
+      Агрегированные характеристики активности Ethereum-адресов
+      в разрезе токенов.
+      Гранулярность: одна строка на комбинацию
+      address + contract_address + asset.
+      Содержит количество переводов, контрагентов, суммарные объёмы
+      входящих и исходящих переводов и временные границы активности.
     columns:
       - name: address
-        description: "Адрес кошелька."
+        description: "Ethereum-адрес, для которого рассчитываются показатели."
         tests:
           - not_null
 
       - name: contract_address
-        description: "Адрес контракта токена."
+        description: "Адрес смарт-контракта токена."
         tests:
           - not_null
 
       - name: asset
         description: "Символ актива."
-      
+
       - name: num_transfers
-        description: "Количество событий перевода."
+        description: "Общее количество уникальных событий перевода для адреса и токена."
         tests:
           - not_null
 
+      - name: outgoing_transfers
+        description: "Количество исходящих событий перевода."
+      
+      - name: incoming_transfers
+        description: "Количество входящих событий перевода."
+
       - name: unique_counterparties
-        description: "Количество уникальных контрагентов."
+        description: "Количество уникальных адресов-контрагентов."
         tests:
           - not_null
+
+      - name: total_outgoing_value
+        description: "Суммарный объём исходящих переводов в единицах конкретного токена."
+
+      - name: total_incoming_value
+        description: "Суммарный объём входящих переводов в единицах конкретного токена."
+
+      - name: first_seen_at
+        description: "Время первого события перевода адреса для данного токена."
+
+      - name: last_seen_at
+        description: "Время последнего события перевода адреса для данного токена."
+  - name: int_address_risk_features
+    description: >
+      Расчёт признаков активности Ethereum-адресов в разрезе токенов.
+      Использует агрегированные показатели int_address_summary.
+      Гранулярность: одна строка на комбинацию
+      address + contract_address + asset.
+      Содержит соотношения входящих и исходящих переводов,
+      а также эвристические признаки высокой и концентрированной активности.
+      Эти признаки предназначены для дальнейшего анализа
+      и не являются подтверждением AML-нарушений.
+    columns:
+      - name: address
+        description: "Ethereum-адрес, для которого рассчитываются признаки."
+
+      - name: contract_address
+        description: "Адрес смарт-контракта токена."
+
+      - name: asset
+        description: "Символ токена."
+
+      - name: num_transfers
+        description: "Общее количество событий перевода."
+
+      - name: outgoing_transfers
+        description: "Количество исходящих событий перевода."
+
+      - name: incoming_transfers
+        description: "Количество входящих событий перевода."
+
+      - name: unique_counterparties
+        description: "Количество уникальных адресов-контрагентов."
+
+      - name: total_outgoing_value
+        description: "Суммарный объём исходящих переводов в единицах токена."
+
+      - name: total_incoming_value
+        description: "Суммарный объём входящих переводов в единицах токена."
+
+      - name: incoming_ratio
+        description: "Доля входящих переводов от общего количества событий перевода."
+
+      - name: outgoing_ratio
+        description: "Доля исходящих переводов от общего количества событий перевода."
+
+      - name: is_high_activity
+        description: "Эвристический флаг: количество событий перевода не менее 100."
+
+      - name: is_concentrated_activity
+        description: "Эвристический флаг: не менее 20 событий перевода и не более 3 уникальных контрагентов."
+  
+  - name: int_address_temporal_features
+    description: >
+      Расчёт временных характеристик активности Ethereum-адресов
+      в разрезе токенов.
+      Включает дневную активность и интервалы между последовательными
+      переводами. События без block_timestamp исключаются.
+      Гранулярность: одна строка на комбинацию
+      address + contract_address + asset.
+    columns:
+      - name: address
+        description: "Ethereum-адрес, для которого рассчитываются временные характеристики."
+
+      - name: contract_address
+        description: "Адрес смарт-контракта токена."
+
+      - name: asset
+        description: "Символ токена."
+
+      - name: active_days
+        description: "Количество календарных дней, в которые адрес совершал переводы данного токена."
+
+      - name: max_daily_transfers
+        description: "Максимальное количество уникальных событий перевода за один календарный день."
+
+      - name: avg_daily_transfers
+        description: "Среднее количество событий перевода за активный календарный день."
+
+      - name: avg_seconds_between_transfers
+        description: "Средний интервал в секундах между последовательными переводами адреса для данного токена."
+
+      - name: min_seconds_between_transfers
+        description: "Минимальный интервал в секундах между последовательными переводами адреса для данного токена."
+
+  - name: int_contracts_enriched
+    description: >
+      Обогащённая информация о смарт-контрактах из трёх источников:
+      метаданных токенов, данных об исходном коде и информации
+      о создании контракта.
+      Объединяет все уникальные пары contract_address + chain_id,
+      найденные хотя бы в одном источнике.
+      Отсутствующие данные из отдельных источников сохраняются как NULL.
+      Гранулярность: одна строка на контракт и сеть.
+    columns:
+      - name: contract_address
+        description: "Адрес смарт-контракта."
+
+      - name: chain_id
+        description: "Идентификатор блокчейн-сети."
+
+      - name: token_name
+        description: "Название токена из метаданных Alchemy."
+
+      - name: token_symbol
+        description: "Символ токена из метаданных Alchemy."
+
+      - name: token_decimals
+        description: "Количество десятичных знаков токена."
+
+      - name: token_logo
+        description: "Ссылка на логотип токена, если доступна."
+
+      - name: contract_name
+        description: "Название контракта из данных Etherscan."
+
+      - name: compiler_version
+        description: "Версия компилятора Solidity или другого языка контракта."
+
+      - name: compiler_type
+        description: "Тип компилятора."
+
+      - name: license_type
+        description: "Тип лицензии исходного кода контракта."
+
+      - name: proxy
+        description: "Информация о том, является ли контракт прокси-контрактом."
+
+      - name: implementation
+        description: "Адрес контракта реализации, если указан для прокси."
+
+      - name: similar_match
+        description: "Информация о похожем контракте, возвращённая Etherscan."
+
+      - name: is_source_verified
+        description: >
+          Признак наличия непустого исходного кода и ABI,
+          не содержащего сообщения о неверифицированном контракте.
+          Верификация исходного кода не подтверждает безопасность
+          или легитимность контракта.
+
+      - name: contract_creator
+        description: "Ethereum-адрес создателя контракта."
+
+      - name: creation_tx_hash
+        description: "Хеш транзакции создания контракта."
+
+      - name: metadata_loaded_at
+        description: "Время загрузки метаданных токена."
+
+      - name: source_code_loaded_at
+        description: "Время загрузки информации об исходном коде."
+
+      - name: creator_loaded_at
+        description: "Время загрузки информации о создателе контракта."
+
+  - name: int_token_authenticity
+    description: >
+      Классификация ERC-20 контрактов относительно справочника
+      известных официальных токенов Ethereum Mainnet.
+      Официальный контракт определяется по точному совпадению
+      chain_id и contract_address.
+      Дополнительно предусмотрены признаки совпадения названия
+      и символа токена с официальными токенами, однако текущая
+      реализация соединяет справочник по точному адресу контракта,
+      поэтому эти признаки пока не выявляют имитации.
+      Гранулярность: одна строка на контракт и сеть.
+    columns:
+      - name: contract_address
+        description: "Нормализованный адрес смарт-контракта в нижнем регистре."
+
+      - name: chain_id
+        description: "Идентификатор блокчейн-сети."
+
+      - name: token_name
+        description: "Название токена из метаданных."
+
+      - name: token_symbol
+        description: "Символ токена из метаданных."
+
+      - name: official_symbol
+        description: "Символ официального токена, найденного при совпадении адреса контракта."
+
+      - name: official_address
+        description: "Адрес официального контракта, найденного в справочнике."
+
+      - name: is_official_contract
+        description: "Признак точного совпадения адреса и сети с известным официальным контрактом."
+
+      - name: has_symbol_impersonation
+        description: "Предусмотренный признак совпадения символа с официальным токеном при другом адресе. В текущей реализации не выявляет такие совпадения."
+
+      - name: has_name_impersonation
+        description: "Предусмотренный признак совпадения названия с официальным токеном при другом адресе. В текущей реализации не выявляет такие совпадения."
+
+      - name: authenticity_status
+        description: >
+          Результат классификации: OFFICIAL — точное совпадение
+          с известным официальным контрактом;
+          IMPERSONATION_CANDIDATE — сработал один из признаков имитации;
+          UNMATCHED — совпадение с официальным контрактом не найдено.
+          UNMATCHED не означает, что токен является мошенническим.

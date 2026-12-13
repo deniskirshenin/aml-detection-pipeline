@@ -2,28 +2,31 @@
 version: 2
 
 models:
-
   - name: fct_transfers
-    description: "Факты ERC-20 переводов. Одна строка соответствует одному событию Transfer."
+    description: >
+      Фактовая таблица ERC-20 переводов.
+      Гранулярность: одна строка на одно событие Transfer.
+      Одна транзакция может содержать несколько событий перевода.
     columns:
       - name: unique_id
+        description: "Уникальный идентификатор события перевода."
         tests:
           - unique
           - not_null
 
-      - name: tx_hash
-        tests:
-          - not_null
+      - name: block_num
+        description: "Номер блока Ethereum, в котором произошло событие."
 
-      - name: contract_address
+      - name: block_timestamp
+        description: "Время создания блока."
+
+      - name: tx_hash
+        description: "Хеш транзакции, содержащей событие Transfer."
         tests:
           - not_null
-          - relationships:
-              arguments:
-                to: ref('dim_tokens')
-                field: contract_address
 
       - name: from_address
+        description: "Адрес отправителя токенов."
         tests:
           - not_null
           - relationships:
@@ -32,6 +35,7 @@ models:
                 field: address
 
       - name: to_address
+        description: "Адрес получателя токенов."
         tests:
           - not_null
           - relationships:
@@ -39,9 +43,38 @@ models:
                 to: ref('dim_addresses')
                 field: address
 
+      - name: contract_address
+        description: "Адрес смарт-контракта токена."
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_tokens')
+                field: contract_address
+
+      - name: value
+        description: "Количество токенов в нормализованных единицах, если значение доступно."
+
+      - name: asset
+        description: "Символ актива, возвращённый Alchemy."
+
+      - name: token_decimals
+        description: "Количество десятичных знаков токена."
+
+      - name: category
+        description: "Категория события, возвращённая Alchemy."
+
+      - name: raw_value
+        description: "Исходное значение перевода в формате raw."
+
+      - name: loaded_at
+        description: "Время загрузки записи в исходную базу."
 
   - name: dim_addresses
-    description: "Справочник Ethereum-адресов с агрегированными характеристиками активности."
+    description: >
+      Справочник Ethereum-адресов.
+      Гранулярность: одна строка на уникальный адрес.
+      Содержит агрегированные характеристики активности в исследуемой выборке.
     columns:
       - name: address
         description: "Уникальный Ethereum-адрес."
@@ -49,35 +82,181 @@ models:
           - unique
           - not_null
 
+      - name: total_transfers
+        description: "Общее количество событий перевода, в которых участвовал адрес."
+
+      - name: unique_counterparties
+        description: "Количество уникальных адресов-контрагентов."
+
+      - name: first_seen_at
+        description: "Время первого появления адреса в выборке."
+
+      - name: last_seen_at
+        description: "Время последнего появления адреса в выборке."
+
   - name: dim_tokens
-    description: "Справочник токенов с метаданными контрактов и статусом подлинности."
+    description: >
+      Справочник ERC-20 токенов с метаданными контрактов,
+      информацией о верификации исходного кода и признаками подлинности.
+      Гранулярность: одна строка на контракт и сеть.
     columns:
       - name: contract_address
+        description: "Адрес смарт-контракта токена."
         tests:
           - not_null
 
       - name: chain_id
+        description: "Идентификатор блокчейн-сети."
         tests:
           - not_null
 
+      - name: token_name
+        description: "Название токена из метаданных."
+
+      - name: token_symbol
+        description: "Символ токена из метаданных."
+
+      - name: token_decimals
+        description: "Количество десятичных знаков токена."
+
+      - name: token_logo
+        description: "Ссылка на логотип токена, если доступна."
+
+      - name: contract_name
+        description: "Название контракта из данных Etherscan."
+
+      - name: is_source_verified
+        description: "Признак наличия верифицированного исходного кода контракта."
+
+      - name: contract_creator
+        description: "Адрес создателя смарт-контракта."
+
+      - name: creation_tx_hash
+        description: "Хеш транзакции создания контракта."
+
       - name: authenticity_status
+        description: >
+          Статус подлинности: OFFICIAL — известный официальный контракт;
+          IMPERSONATION_CANDIDATE — совпадение названия или символа
+          с официальным токеном при другом адресе контракта;
+          UNMATCHED — совпадений с известными официальными токенами нет.
+          Статус кандидата не доказывает мошенничество.
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ['OFFICIAL', 'IMPERSONATION_CANDIDATE', 'UNMATCHED']
 
+      - name: has_symbol_impersonation
+        description: "Признак совпадения символа с известным официальным токеном при другом адресе контракта."
+
+      - name: has_name_impersonation
+        description: "Признак совпадения названия с известным официальным токеном при другом адресе контракта."
+
   - name: mart_address_risk
-    description: "Аналитическая витрина активности и временных характеристик Ethereum-адресов."
+    description: >
+      Аналитическая витрина активности Ethereum-адресов.
+      Гранулярность: одна строка на адрес.
+      Включает количество переводов, контрагентов и временные характеристики.
+      Признаки активности являются эвристиками, а не доказательством AML-нарушений.
+      Временные показатели рассчитаны на ограниченной выборке примерно за 7 часов.
     columns:
       - name: address
+        description: "Ethereum-адрес."
         tests:
           - unique
           - not_null
 
+      - name: num_transfers
+        description: "Общее количество событий перевода."
+
+      - name: unique_counterparties
+        description: "Количество уникальных контрагентов."
+
+      - name: first_seen_at
+        description: "Время первого события адреса в выборке."
+
+      - name: last_seen_at
+        description: "Время последнего события адреса в выборке."
+
+      - name: active_days
+        description: "Количество календарных дней с зарегистрированной активностью."
+
+      - name: max_daily_transfers
+        description: "Максимальное количество переводов за один календарный день."
+
+      - name: avg_daily_transfers
+        description: "Среднее количество переводов за активный календарный день."
+
+      - name: avg_seconds_between_transfers
+        description: "Средний интервал между последовательными переводами адреса в секундах."
+
+      - name: min_seconds_between_transfers
+        description: "Минимальный интервал между последовательными переводами адреса в секундах."
+
+      - name: is_high_activity
+        description: "Эвристический признак: не менее 100 событий перевода в выборке."
+
+      - name: is_concentrated_activity
+        description: "Эвристический признак: не менее 20 переводов и не более 3 уникальных контрагентов."
+
   - name: mart_token_risk
-    description: "Аналитическая витрина активности токенов и признаков потенциальной имитации официальных контрактов."
+    description: >
+      Аналитическая витрина активности ERC-20 токенов.
+      Гранулярность: одна строка на контракт и сеть.
+      Содержит метаданные, признаки подлинности и агрегированную статистику переводов.
+      Показатели объёма относятся к конкретному токену и не должны суммироваться
+      между разными контрактами.
     columns:
       - name: contract_address
+        description: "Адрес смарт-контракта токена."
         tests:
           - not_null
+
+      - name: chain_id
+        description: "Идентификатор блокчейн-сети."
+
+      - name: token_name
+        description: "Название токена."
+
+      - name: token_symbol
+        description: "Символ токена."
+
+      - name: token_decimals
+        description: "Количество десятичных знаков токена."
+
+      - name: authenticity_status
+        description: "Статус подлинности токена из dim_tokens."
+
+      - name: has_symbol_impersonation
+        description: "Признак совпадения символа с официальным токеном."
+
+      - name: has_name_impersonation
+        description: "Признак совпадения названия с официальным токеном."
+
+      - name: is_source_verified
+        description: "Признак верификации исходного кода контракта."
+
+      - name: contract_creator
+        description: "Адрес создателя контракта."
+
+      - name: num_transfers
+        description: "Количество событий перевода токена."
+
+      - name: unique_senders
+        description: "Количество уникальных адресов отправителей."
+
+      - name: unique_receivers
+        description: "Количество уникальных адресов получателей."
+
+      - name: sender_receiver_count
+        description: "Сумма количества уникальных отправителей и получателей. Один адрес может учитываться в обеих группах."
+
+      - name: total_transfer_value
+        description: "Суммарный объём переводов в единицах конкретного токена."
+
+      - name: first_transfer_at
+        description: "Время первого перевода токена в выборке."
+
+      - name: last_transfer_at
+        description: "Время последнего перевода токена в выборке."

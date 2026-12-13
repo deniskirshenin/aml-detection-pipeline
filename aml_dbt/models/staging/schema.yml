@@ -1,15 +1,34 @@
+
 version: 2
 
 sources:
   - name: raw
+    description: >
+      Исходные данные для AML Detection Pipeline.
+      Данные загружаются через Alchemy API и Etherscan API
+      и используются для анализа ERC-20 переводов,
+      метаданных токенов и характеристик смарт-контрактов.
     database: raw_data
     schema: main
     tables:
       - name: raw_alchemy_transfers
-        description: "Raw data from Alchemy API"
+        description: >
+          Исходные события ERC-20 переводов, полученные через Alchemy API.
+          Содержат информацию о блоках, транзакциях, отправителях,
+          получателях, токенах и объёмах переводов.
+
       - name: raw_contracts_source_code
-        description: "Raw data for contracts source code from Etherscan API"
+        description: >
+          Данные Etherscan API об исходном коде и характеристиках
+          смарт-контрактов: название, ABI, версия компилятора,
+          лицензия, proxy и implementation.
+
       - name: raw_contracts_creator
-        description: "Raw data for contracts creator from Etherscan API"
+        description: >
+          Данные Etherscan API о создании смарт-контрактов:
+          адрес создателя и хеш транзакции создания.
+
       - name: raw_contracts_metadata
-        description: "Raw data for contracts metadata from Alchemy API"
+        description: >
+          Метаданные ERC-20 токенов, полученные через Alchemy API:
+          название, символ, количество десятичных знаков и логотип.

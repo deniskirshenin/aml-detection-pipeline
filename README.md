@@ -1,89 +1,119 @@
+
 # AML Detection Pipeline
 
-An analytical pipeline for exploring suspicious activity in Ethereum ERC-20 transfers, identifying potentially risky token contracts, and investigating patterns that may indicate crypto-related fraud.
+An analytical pipeline for exploring Ethereum ERC-20 transfer activity, profiling wallet behavior, and investigating token contracts that may require further review.
 
-The project combines blockchain data ingestion, contract enrichment, SQL transformations, and analytical reporting to explore how transaction behavior and token identity can provide additional context for AML investigations.
+The project combines blockchain data ingestion, contract enrichment, SQL transformations, data quality tests, and an interactive Streamlit dashboard.
+
+It explores two complementary dimensions of blockchain analysis:
+
+- **Wallet behavior** — transfer activity, address relationships, transaction frequency, and activity concentration.
+- **Token and contract identity** — token metadata, official-token reference matching, contract source-code availability, and deployment information.
+
+The goal is to provide an analytical foundation for investigating potentially suspicious patterns, not to automatically classify addresses or tokens as fraudulent.
 
 ## Project Overview
 
-Traditional transaction analysis focuses on **where funds move, how much is transferred, and which addresses are involved**.
+Blockchain transaction analysis requires more than tracking where funds move.
 
-However, blockchain activity raises another important question:
+It is also important to understand which asset is being transferred. An ERC-20 token can use a familiar name or symbol without being the official asset, creating opportunities for token impersonation.
 
-**What asset is actually being transferred?**
+This project combines wallet activity analysis with token contract enrichment to provide additional context for investigating Ethereum transfers.
 
-An ERC-20 token can use a familiar name or symbol, such as `USDT`, without being the official asset. This creates opportunities for token impersonation and other forms of crypto-related fraud.
+## Dataset
 
-This project explores two complementary analytical dimensions:
+The current analytical dataset contains:
 
-- **Transaction analysis** — investigating transfer activity, address relationships, and transaction patterns.
-- **Token and contract analysis** — examining contract identity, metadata, source-code verification, and deployment information.
+- **1,000,000 ERC-20 transfer events**
+- **341,429 unique transaction hashes**
+- **481,456 unique wallet addresses**
+- **4,430 unique token contracts**
+- Ethereum Mainnet
 
-The goal is to build a data pipeline that helps surface potentially suspicious activity and provides context for further investigation.
+A single blockchain transaction may generate multiple ERC-20 transfer events. Therefore, transfer event counts and unique transaction counts are treated as separate metrics.
+
+The current dataset represents a limited time window and is intended for analytical exploration rather than long-term behavioral monitoring.
 
 ## Architecture
 
-The pipeline follows a layered data architecture:
+The project follows a layered ELT architecture:
 
 ```text
-                Alchemy API
-                     |
-                     v
-             Raw ERC-20 Transfers
-                     |
-                     v
-               DuckDB Storage
-                     |
-          +----------+----------+
-          |          |          |
-          v          v          v
-      Contract    Contract    Token
-       Source      Creator   Metadata
-          |          |          |
-          +----------+----------+
-                     |
-                     v
-                  RAW
-                     |
-                     v
-                 STAGING
-                     |
-                     v
-               INTERMEDIATE
-                     |
-                     v
-                  MARTS
-                     |
-             +-------+-------+
-             |               |
-             v               v
-          FastAPI         Streamlit
+                  Alchemy API
+                       |
+                       v
+              ERC-20 Transfer Data
+                       |
+                       v
+                DuckDB Storage
+                       |
+          +------------+------------+
+          |            |            |
+          v            v            v
+      Token         Contract     Contract
+     Metadata       Source        Creator
+          |            |            |
+          +------------+------------+
+                       |
+                       v
+                      RAW
+                       |
+                       v
+                   STAGING
+                       |
+                       v
+                 INTERMEDIATE
+                       |
+                       v
+                    MARTS
+                       |
+              +--------+--------+
+              |                 |
+              v                 v
+           dbt Docs          Streamlit
+                              Dashboard
 ```
 
 ### Data Layers
 
 | Layer | Purpose |
 |---|---|
-| Raw | Store data retrieved from external APIs in its original structure |
-| Staging | Clean, standardize, and validate source data |
+| Raw | Store data retrieved from external APIs |
+| Staging | Clean, standardize, and cast source data |
 | Intermediate | Combine datasets and derive analytical features |
-| Marts | Prepare analytical datasets for reporting and investigation |
+| Marts | Provide analytical models for wallet and token investigation |
 
-The analytical data model will be developed in dbt, with DuckDB serving as the local analytical database.
+### Analytical Data Models
+
+The dbt project contains the following core models:
+
+| Model | Description |
+|---|---|
+| `fct_transfers` | ERC-20 transfer events |
+| `dim_addresses` | Wallet address dimension |
+| `dim_tokens` | Token contract dimension and metadata |
+| `mart_address_risk` | Wallet activity profiles and behavioral indicators |
+| `mart_token_risk` | Token contract profiles and authenticity-related attributes |
+
+Intermediate models prepare transfer-level, address-level, temporal, and contract-enrichment features.
+
+The dimensional model separates transfer events from address and token attributes.
 
 ## Data Sources
 
-### Alchemy — Ethereum API
+### Alchemy API
 
-Used to retrieve ERC-20 transfer data and token metadata.
+Used to retrieve Ethereum blockchain data and token metadata.
 
 Current ingestion scope:
+
 - Ethereum Mainnet
-- ERC-20 transfers
-- Up to approximately 1 million transfer records
+- ERC-20 transfer events
+- Approximately 1 million transfer records
 - Unique token contract addresses for enrichment
 
-Data fields include:
+Collected fields include:
+
 - Transaction hash
 - Block number and timestamp
 - Sender and recipient addresses
@@ -94,51 +124,107 @@ Data fields include:
 
 ### Etherscan API
 
-Used to enrich token contracts with additional information.
+Used to enrich token contracts with information about their source code and deployment.
 
-Planned and implemented enrichment endpoints include:
+Enrichment includes:
 
 | Endpoint | Information |
 |---|---|
-| `getsourcecode` | Contract source code, ABI, compiler information, proxy details, verification status |
+| `getsourcecode` | Source code availability, ABI, compiler and proxy metadata |
 | `getcontractcreation` | Contract creator and creation transaction hash |
 
-### Additional Contract Metadata
+### Token Metadata
 
 Alchemy's `alchemy_getTokenMetadata` endpoint provides:
+
 - Token name
 - Token symbol
 - Decimals
 - Logo URL
 
-External risk labels may also be incorporated to compare the project's analytical findings against known flagged addresses.
+### Official Token Reference
+
+Token contracts are compared against an official-token reference to distinguish matched contracts from contracts that were not found in the reference.
+
+The current dataset contains:
+
+- 3 contracts matched to official token references
+- 4,427 unmatched contracts
+
+An unmatched status does not establish that a contract is fraudulent.
 
 ## Analytical Scope
 
-The project explores several potential risk indicators.
+### 1. Wallet Behavior Analysis
 
-### 1. Token Authenticity
+Wallet profiles are built from incoming and outgoing ERC-20 transfer events.
 
-- Compare token contract addresses against official token contracts.
-- Identify tokens using names or symbols associated with well-known assets.
-- Examine metadata inconsistencies and suspicious naming patterns.
-- Distinguish official tokens from unrelated contracts using similar names.
+Current analytical features include:
 
-### 2. Smart Contract Analysis
+- Total transfer events involving an address
+- Unique counterparties
+- First and last observed activity
+- Active days
+- Maximum and average daily activity
+- Average and minimum time between transfer events
+- High-activity indicator
+- Concentrated-activity indicator
 
-- Check whether contract source code is verified.
-- Identify proxy contracts and implementation addresses.
-- Examine contract creators and deployment patterns.
-- Explore relationships between contracts deployed by the same address.
+The current behavioral indicators are heuristic:
 
-### 3. Transaction Analysis
+- **High activity** — addresses with at least 100 transfer events.
+- **Concentrated activity** — addresses with at least 20 transfer events and no more than 3 unique counterparties.
 
-- Investigate transfer frequency and volume.
-- Analyze relationships between sender and recipient addresses.
-- Identify unusual transfer patterns.
-- Explore activity across different token contracts.
+These indicators are intended to prioritize further investigation. They are not proof of suspicious or illegal behavior.
 
-These indicators are intended to support further investigation, not to automatically classify an address or contract as malicious.
+### 2. Token and Contract Analysis
+
+Token profiles combine metadata, contract enrichment, and transfer activity.
+
+Current attributes include:
+
+- Token name and symbol
+- Contract address
+- Official-token reference matching status
+- Source-code availability
+- Contract creator
+- Transfer event count
+- Unique senders and receivers
+- First and last observed transfer timestamps
+
+Source-code availability indicates whether contract source code was verified on Etherscan. It does not establish that the contract is secure or trustworthy.
+
+An unmatched contract may be legitimate, newly deployed, or simply absent from the reference dataset.
+
+### 3. Transfer Investigation
+
+The Transfer Explorer provides event-level access to ERC-20 transfers.
+
+Available filters include:
+
+- Transaction hash
+- Wallet address
+- Sender or receiver direction
+- Token name, symbol, or contract address
+- Date range
+- Minimum and maximum token value
+
+Individual transfer events can be selected to inspect transaction details, addresses, token contracts, block information, and timestamps.
+
+Transfer values are denominated in native token units, not USD. Values across different tokens are therefore not directly comparable.
+
+## Dashboard
+
+The Streamlit dashboard contains four analytical pages:
+
+| Page | Purpose |
+|---|---|
+| Overview | Dataset summary, token reference matching, and wallet activity indicators |
+| Token Analysis | Token search, contract profiles, metadata, and recent transfer events |
+| Address Analysis | Wallet profiles, activity indicators, counterparties, and transfer history |
+| Transfer Explorer | Filtering and inspection of individual ERC-20 transfer events |
+
+The dashboard uses DuckDB as its local analytical data source.
 
 ## Tech Stack
 
@@ -149,42 +235,55 @@ These indicators are intended to support further investigation, not to automatic
 | DuckDB | Local analytical database |
 | dbt | Data modeling, testing, and documentation |
 | Alchemy API | Ethereum blockchain data |
-| Etherscan API | Smart contract information |
-| FastAPI | Analytical API (planned) |
-| Streamlit | Interactive dashboard (planned) |
+| Etherscan API | Smart contract enrichment |
+| Streamlit | Interactive analytical dashboard |
+| FastAPI | API prototype |
 | Git | Version control |
 
 ## Project Status
 
-The project is being developed incrementally.
+### Implemented
 
 - [x] Ethereum ERC-20 transfer ingestion
 - [x] Raw transfer storage in DuckDB
+- [x] Token metadata enrichment
 - [x] Contract source-code enrichment
 - [x] Contract creator enrichment
-- [x] Token metadata enrichment
-- [ ] Staging models and data quality tests
-- [ ] Intermediate analytical models
-- [ ] Analytical marts
+- [x] dbt staging models
+- [x] dbt intermediate models
+- [x] dbt analytical marts
+- [x] dbt data quality tests
+- [x] dbt documentation
+- [x] Wallet activity profiling
+- [x] Token contract profiling
+- [x] Streamlit dashboard with four analytical pages
+
+### Not Implemented
+
 - [ ] External risk-label integration
-- [ ] FastAPI endpoints
-- [ ] Streamlit dashboard
+- [ ] Fully functional FastAPI integration with the dashboard
+- [ ] Reliable token impersonation detection against a broader official-token reference
+- [ ] Long-term temporal behavioral analysis
+- [ ] USD-denominated transfer valuation
 
 ## Limitations
 
 This is an experimental portfolio project, not a production AML compliance system.
 
-- An unverified smart contract is not necessarily malicious.
-- A matching token name or symbol does not establish token authenticity.
-- A contract creator deploying multiple contracts is not automatically suspicious.
-- External risk labels may be incomplete, outdated, or based on different classification criteria.
-- Heuristic indicators require additional context and should not be treated as definitive evidence of fraud or money laundering.
+- The dataset covers a limited time window and does not support reliable long-term behavioral conclusions.
+- High activity and concentrated activity are heuristic indicators, not proof of illicit behavior.
+- An unmatched token contract is not necessarily malicious.
+- Source-code verification does not establish contract security.
+- Contract creator activity alone does not establish suspicious behavior.
+- Transfer values are stored in token-native units and are not normalized to USD.
+- External risk labels have not been integrated.
+- Token impersonation detection requires a more comprehensive official-token reference and additional validation.
 
 ## Running Locally
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11+
 - An Alchemy API key
 - An Etherscan API key
 
@@ -193,15 +292,15 @@ This is an experimental portfolio project, not a production AML compliance syste
 Clone the repository:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/aml-detection-pipeline.git
+git clone https://github.com/deniskirshenin/aml-detection-pipeline.git
 cd aml-detection-pipeline
 ```
 
 Create and activate a virtual environment:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m venv venv
+source venv/bin/activate
 ```
 
 Install dependencies:
@@ -217,9 +316,42 @@ ALCHEMY_API_KEY=your_alchemy_api_key
 ETHERSCAN_API_KEY=your_etherscan_api_key
 ```
 
-Run the ingestion scripts from the project root.
+### Data Ingestion and Enrichment
 
-**Important:** Never commit API keys, `.env` files, or local database files containing collected data.
+Run the scripts from the repository root in the following order:
+
+```bash
+python scripts/ingest_api.py
+python scripts/enrich_contract_metadata.py
+python scripts/enrich_contracts_source_code.py
+python scripts/enrich_contract_creator.py
+```
+
+These scripts collect ERC-20 transfer events and enrich the corresponding token contracts using Alchemy and Etherscan APIs.
+
+**Note:** The ingestion and enrichment scripts recreate their respective raw tables. Running them again will replace the previously collected data.
+
+### Data Transformation
+
+Build the dbt models from the `aml_dbt` directory:
+
+```bash
+cd aml_dbt
+dbt build --profiles-dir .
+```
+
+### Launch the Dashboard
+
+Return to the repository root:
+
+```bash
+cd ..
+streamlit run app.py
+```
+
+The dashboard uses the locally populated DuckDB database.
+
+**Important:** Never commit API keys, `.env` files, virtual environments, or local database files containing collected data.
 
 ## Disclaimer
 

@@ -10,3 +10,8 @@ aml_dbt/logs/
 logs/
 .DS_Store
 data/
+*.duckdb
+*.duckdb.wal
+# Temporary analysis and debug files
+check_overview.py
+exploration/
